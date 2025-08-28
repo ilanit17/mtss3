@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="he">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>כלי ניתוח והפקת כרטיסי מידע בית ספריים</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f6f9; direction: rtl; }
+        .container { max-width: 95%; margin: auto; }
+        .header { background: #1e3c72; color: white; padding: 25px; border-radius: 12px; text-align: center; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .upload-section, .analysis-section, .summary-section { background: white; border: 1px solid #dfe6e9; border-radius: 12px; padding: 25px; margin-bottom: 25px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .hidden { display: none !important; }
+        .btn { background: #007bff; color: white; padding: 10px 18px; border: none; border-radius: 8px; cursor: pointer; font-size: 15px; margin: 5px; transition: background-color 0.3s, transform 0.2s; }
+        .btn:hover { background: #0056b3; transform: translateY(-2px); }
+        .btn-secondary { background: #6c757d; }
+        input[type="file"], select { width: calc(100% - 24px); padding: 12px; border: 2px solid #b2bec3; border-radius: 8px; margin-bottom: 15px; }
+
+        /* --- סיכום טבלה --- */
+        .summary-table { width: 100%; border-collapse: collapse; }
+        .summary-table th, .summary-table td { padding: 10px; border: 1px solid #dfe6e9; text-align: right; }
+        .summary-table th { background: #f8f9fa; font-weight: 600; }
+        .summary-row { cursor: pointer; }
+        .summary-row:hover { background: #f3f6ff; }
+        .tag { display: inline-block; padding: 4px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; }
+        .risk-high { background-color: #f8d7da; color: #721c24; }
+        .risk-medium { background-color: #fff3cd; color: #856404; }
+        .risk-low { background-color: #d4edda; color: #155724; }
+
+        /* --- עיצוב כרטיס המידע --- */
+        .report-card { border: 1px solid #ccc; border-radius: 12px; background: #fff; padding: 25px; margin-top: 20px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        .report-header { border-bottom: 3px solid #1e3c72; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;}
+        .report-header .title h3 { margin: 0; font-size: 28px; color: #1e3c72; }
+        .report-header .title p { margin: 5px 0 0; font-size: 16px; color: #636e72; }
+        .risk-level { font-size: 16px; font-weight: bold; padding: 8px 15px; border-radius: 20px; text-align: center; }
+        .report-section { margin-bottom: 25px; }
+        .report-section h4 { font-size: 20px; color: #2d3436; border-bottom: 1px solid #dfe6e9; padding-bottom: 8px; margin-bottom: 15px; }
+        .report-list { list-style: none; padding: 0; }
+        .report-list li { background-color: #f8f9fa; border: 1px solid #e9ecef; padding: 12px; margin-bottom: 8px; border-radius: 6px; }
+        .list-item-content { display: flex; justify-content: space-between; align-items: center; }
+        .domain-prefix { font-weight: bold; color: #0984e3; margin-left: 8px; }
+        .tier-tag { font-weight: bold; padding: 4px 10px; border-radius: 12px; font-size: 12px; margin-right: 15px; flex-shrink: 0; }
+        .tier-1 { background-color: #cce5ff; color: #004085; }
+        .tier-2 { background-color: #fff3cd; color: #856404; }
+        .tier-3 { background-color: #f8d7da; color: #721c24; }
+        .averages-table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        .averages-table th, .averages-table td { padding: 10px; border: 1px solid #dfe6e9; text-align: right; }
+        .averages-table th { background-color: #f8f9fa; font-weight: bold; }
+        .score-cell { text-align: center; font-weight: bold; width: 80px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>כלי ניתוח והפקת כרטיסי מידע בית ספריים</h1>
+            <p>העלה קובץ נתונים, הצג טבלה מסכמת, והפק דוח ניתוח מפורט לכל בית ספר.</p>
+        </div>
+
+        <div class="upload-section" id="upload-section">
+            <h3>שלב 1: העלאת נתונים</h3>
+            <input type="file" id="excel-file-input" accept=".xlsx, .xls, .csv">
+        </div>
+
+        <div id="main-content" class="hidden">
+            <div class="summary-section" id="summary-section">
+                <h3>שלב 2: טבלה מסכמת</h3>
+                <div id="summary-table-wrapper"></div>
+            </div>
+
+            <div class="analysis-section" id="analysis-section">
+                <h3>שלב 3: הפקת כרטיס מידע בית ספרי</h3>
+                <select id="school-selector"></select>
+                <button class="btn" id="show-report-btn">הצג כרטיס מידע</button>
+                <button class="btn btn-secondary hidden" id="download-pdf-btn">הורד כרטיס מידע (PDF)</button>
+                <div id="report-card-container"></div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let schoolDataStore = [];
+    let originalDataStore = [];
+
+    // ==========================================================
+    // "המוח" של הכלי: מיפוי היגדים לתחומים ותיאורים.
+    // ==========================================================
+    const statementsMap = {
+        "החזון הבית-ספרי ברור, מוסכם ומבטא את זהות בית הספר": { domain: "חזון ומנהיגות", text: "בהירות ומוסכמות החזון" },
+        "התפיסה החינוכית מתורגמת באופן עקבי לתוכנית העבודה הבית-ספרית": { domain: "חזון ומנהיגות", text: "תרגום התפיסה החינוכית לתוכנית עבודה" },
+        "מוקצים משאבים ופעולות לקידום התפיסה החינוכית": { domain: "חזון ומנהיגות", text: "הקצאת משאבים לקידום התפיסה" },
+        "קיים תכנון אסטרטגי ארוך טווח": { domain: "חזון ומנהיגות", text: "קיום תכנון אסטרטגי ארוך טווח" },
+        "היעדים מדידים וריאליים": { domain: "חזון ומנהיגות", text: "מדידות וריאליות היעדים" },
+        "הקהילה שותפה לגיבוש החזון הבית-ספרי": { domain: "חזון ומנהיגות", text: "שותפות הקהילה בגיבוש החזון" },
+        "תוכנית העבודה מבוססת על מיפוי צרכים ואיסוף נתונים שיטתי": { domain: "תוכנית עבודה", text: "ביסוס תוכנית העבודה על מיפוי ונתונים" },
+        "לתוכנית העבודה יעדים, מדדים והקצאת משאבים ברורים": { domain: "תוכנית עבודה", text: "בהירות היעדים, המדדים והמשאבים בתוכנית" },
+        "קיים מעקב שיטתי ומספק אחר היישום וניצול המשאבים": { domain: "תוכנית עבודה", text: "מעקב אחר יישום התוכנית וניצול משאבים" },
+        "עבודת צוות ההנהלה ובעלי התפקידים מתנהלת על בסיס תוכנית עבודה סדורה": { domain: "פיתוח צוות הנהלה", text: "עבודת צוות הנהלה מבוססת תוכנית סדורה" },
+        "הגדרות התפקידים ברורות וחלוקת האחריות מאוזנת": { domain: "פיתוח צוות הנהלה", text: "בהירות הגדרות תפקידים וחלוקת אחריות" },
+        "מנהיגות הביניים שותפה בהובלה ולוקחת אחריות": { domain: "פיתוח צוות הנהלה", text: "מעורבות ואחריות מנהיגות הביניים" },
+        "בעלי התפקידים מקבלים ליווי מקצועי וכלים לניהול והובלה": { domain: "פיתוח צוות הנהלה", text: "ליווי וכלים לבעלי תפקידים" },
+        "קבלת ההחלטות מבוססת נתונים": { domain: "פיתוח צוות הנהלה", text: "קבלת החלטות מבוססת נתונים" },
+        "יש אמון ושיתוף פעולה בין צוות המורים להנהלת בית הספר": { domain: "פיתוח צוות הנהלה", text: "אמון ושיתוף פעולה בין מורים להנהלה" },
+        "מערכת השעות מותאמת לצרכים שעלו במיפוי ומבטאת את יעדי בית הספר": { domain: "שגרות ארגוניות", text: "התאמת מערכת השעות לצרכים וליעדים" },
+        "שגרות ישיבות ההנהלה והצוות קבועות, סדורות ומתועדות": { domain: "שגרות ארגוניות", text: "סדירות ותיעוד ישיבות" },
+        "תהליכי קבלת ההחלטות מבוססי נתונים ומלווים ביישום, בקרה והערכה": { domain: "שגרות ארגוניות", text: "תהליכי קבלת החלטות מבוססי נתונים ובקרה" },
+        "הקצאת המשאבים מתבססת באופן שיטתי על מיפוי צרכים ותואמת את יעדי בית הספר": { domain: "ניהול משאבים", text: "הקצאת משאבים מבוססת מיפוי צרכים ויעדים" },
+        "יש מעקב שיטתי אחר ניצול המשאבים, כולל איסוף נתונים": { domain: "ניהול משאבים", text: "מעקב שיטתי אחר ניצול משאבים" },
+        "מתבצעת בקרה והערכה על אפקטיביות השימוש בשעות התקן והשעות הפרטניות": { domain: "ניהול משאבים", text: "בקרה והערכה על אפקטיביות השימוש בשעות" },
+        "הצוות החינוכי נרתם ומחויב לקידום המשימות הבית-ספריות": { domain: "מחויבות הצוות", text: "רתימה ומחויבות הצוות למשימות" },
+        "לצוות תחושת מסוגלות גבוהה למתן מענה למגוון צורכי התלמידים": { domain: "מחויבות הצוות", text: "תחושת מסוגלות הצוות למתן מענה" },
+        "רף הציפיות מהתלמידים גבוה ועקבי": { domain: "מחויבות הצוות", text: "רף ציפיות גבוה ועקבי מהתלמידים" },
+        "הפיתוח המקצועי מותאם לצורכי המורים העולים מהשטח": { domain: "למידה והתמקצעות", text: "התאמת הפיתוח המקצועי לצרכי המורים" },
+        "קיים חיבור בין הפיתוח המקצועי ליישום בפועל בכיתות": { domain: "למידה והתמקצעות", text: "חיבור בין פיתוח מקצועי ליישום" },
+        "ההדרכה בתחומי הדעת סדורה ועונה על צורכי המורים": { domain: "למידה והתמקצעות", text: "סדירות ומענה של ההדרכה בתחומי הדעת" },
+        "תרבות למידת עמיתים מפותחת ותורמת לשיפור איכות ההוראה": { domain: "למידה והתמקצעות", text: "תרבות למידת עמיתים לשיפור ההוראה" },
+        "מתקיימות יוזמות חדשניות בפדגוגיה": { domain: "למידה והתמקצעות", text: "קיום יוזמות חדשניות בפדגוגיה" },
+        "יש ציפיות גבוהות מהישגי התלמידים": { domain: "למידה והתמקצעות", text: "ציפיות גבוהות מהישגי התלמידים" },
+        "מורים זוכים לליווי וחניכה אישית מחזקת ושיטתית": { domain: "רווחת ויציבות הצוות", text: "ליווי וחניכה אישית למורים" },
+        "תהליכי הקליטה והליווי של מורים חדשים מובנים ומותאמים לצרכיהם": { domain: "רווחת ויציבות הצוות", text: "תהליכי קליטה וליווי למורים חדשים" },
+        "יש מענים לרווחה ולחוסן הרגשי של המורים (ייעוץ/ליווי/תמיכה)": { domain: "רווחת ויציבות הצוות", text: "מענים לרווחה וחוסן רגשי למורים" },
+        "מתקיימות פעילויות גיבוש המחזקות את הלכידות הצוותית": { domain: "רווחת ויציבות הצוות", text: "פעילויות גיבוש ולכידות צוותית" },
+        "יציבות הצוות גבוהה ותלות במורים מחליפים נמוכה": { domain: "רווחת ויציבות הצוות", text: "יציבות הצוות ותלות נמוכה במחליפים" },
+        "שביעות הרצון של צוות ההוראה גבוהה": { domain: "רווחת ויציבות הצוות", text: "שביעות רצון צוות ההוראה" },
+        "ניתוח נתוני האקלים מוביל להקצאת מענים רגשיים-חברתיים מותאמים": { domain: "מיפוי אקלים", text: "הקצאת מענים רגשיים-חברתיים מותאמים מניתוח אקלים" },
+        "קיימות שגרות סדורות למעקב והערכה של אפקטיביות המענים הרגשיים-חברתיים": { domain: "מיפוי אקלים", text: "שגרות מעקב והערכה לאפקטיביות מענים רגשיים-חברתיים" },
+        "המנגנונים לאיתור ולטיפול בתלמידים בסיכון יעילים ושיטתיים": { domain: "מיפוי אקלים", text: "יעילות ושיטתיות מנגנוני איתור וטיפול בתלמידים בסיכון" },
+        "נהלים וכללים נאכפים באחידות וללא פשרות": { domain: "קידום מוגנות ושייכות", text: "אכיפה אחידה ועקבית של נהלים" },
+        "תוכניות לחיזוק תחושת המוגנות של תלמידים וצוות הן מספקות ואפקטיביות": { domain: "קידום מוגנות ושייכות", text: "אפקטיביות תוכניות לחיזוק המוגנות" },
+        "מתקיימות פעילויות חברתיות המחזקות שייכות וגאוות יחידה": { domain: "קידום מוגנות ושייכות", text: "קיום פעילויות חברתיות מחזקות שייכות" },
+        "אירועי האלימות מצומצמים ומטופלים באופן יעיל": { domain: "קידום מוגנות ושייכות", text: "מיעוט וטיפול יעיל באירועי אלימות" },
+        "מתקיימת תרבות של הכרה והוקרת הישגים": { domain: "קידום מוגנות ושייכות", text: "תרבות הכרה והוקרת הישגים" },
+        "שיח אישי רגשי-חברתי בין מורים לתלמידים מתקיים באופן סדור ושיטתי": { domain: "טיפוח יחסי קרבה", text: "שיח אישי רגשי-חברתי סדור ושיטתי" },
+        "מתקיימת היכרות וקשר אישי מיטבי בין מורים לתלמידים": { domain: "טיפוח יחסי קרבה", text: "היכרות וקשר אישי מיטבי מורה-תלמיד" },
+        "למורים יש כלים וליווי מקצועי לקיום שיח אישי ותמיכה רגשית": { domain: "טיפוח יחסי קרבה", text: "כלים וליווי למורים לשיח אישי ותמיכה רגשית" },
+        "האווירה החברתית בכיתה מיטבית ומקדמת קהילת לומדים מכבדת": { domain: "טיפוח יחסי קרבה", text: "אווירה חברתית מיטבית ומקדמת למידה" },
+        "תוכנית כישורי חיים מיושמת באופן עקבי ומותאמת לגיל התלמידים": { domain: "פיתוח מיומנויות רגשיות-חברתיות", text: "יישום עקבי ומותאם של תוכנית כישורי חיים" },
+        "קיים קשר רציף ושיתופי עם הורים בנושא ההתפתחות הרגשית-חברתית": { domain: "פיתוח מיומנויות רגשיות-חברתיות", text: "קשר רציף ושיתופי עם הורים על התפתחות רגשית-חברתית" },
+        "מגוון מענים לטיפול בקשיים רגשיים והתנהגותיים הוא רחב וזמין": { domain: "פיתוח מיומנויות רגשיות-חברתיות", text: "זמינות ורוחב מגוון מענים לקשיים רגשיים והתנהגותיים" }
+    };
+
+    const categoryMapping = {
+        "חזון ומנהיגות": ["החזון הבית-ספרי ברור, מוסכם ומבטא את זהות בית הספר", "התפיסה החינוכית מתורגמת באופן עקבי לתוכנית העבודה הבית-ספרית", "מוקצים משאבים ופעולות לקידום התפיסה החינוכית", "קיים תכנון אסטרטגי ארוך טווח", "היעדים מדידים וריאליים", "הקהילה שותפה לגיבוש החזון הבית-ספרי"],
+        "תוכנית עבודה": ["תוכנית העבודה מבוססת על מיפוי צרכים ואיסוף נתונים שיטתי", "לתוכנית העבודה יעדים, מדדים והקצאת משאבים ברורים", "קיים מעקב שיטתי ומספק אחר היישום וניצול המשאבים"],
+        "פיתוח צוות הנהלה": ["עבודת צוות ההנהלה ובעלי התפקידים מתנהלת על בסיס תוכנית עבודה סדורה", "הגדרות התפקידים ברורות וחלוקת האחריות מאוזנת", "מנהיגות הביניים שותפה בהובלה ולוקחת אחריות", "בעלי התפקידים מקבלים ליווי מקצועי וכלים לניהול והובלה", "קבלת ההחלטות מבוססת נתונים", "יש אמון ושיתוף פעולה בין צוות המורים להנהלת בית הספר"],
+        "שגרות ארגוניות": ["מערכת השעות מותאמת לצרכים שעלו במיפוי ומבטאת את יעדי בית הספר", "שגרות ישיבות ההנהלה והצוות קבועות, סדורות ומתועדות", "תהליכי קבלת ההחלטות מבוססי נתונים ומלווים ביישום, בקרה והערכה"],
+        "ניהול משאבים": ["הקצאת המשאבים מתבססת באופן שיטתי על מיפוי צרכים ותואמת את יעדי בית הספר", "יש מעקב שיטתי אחר ניצול המשאבים, כולל איסוף נתונים", "מתבצעת בקרה והערכה על אפקטיביות השימוש בשעות התקן והשעות הפרטניות"],
+        "מחויבות הצוות": ["הצוות החינוכי נרתם ומחויב לקידום המשימות הבית-ספריות", "לצוות תחושת מסוגלות גבוהה למתן מענה למגוון צורכי התלמידים", "רף הציפיות מהתלמידים גבוה ועקבי"],
+        "למידה והתמקצעות": ["הפיתוח המקצועי מותאם לצורכי המורים העולים מהשטח", "קיים חיבור בין הפיתוח המקצועי ליישום בפועל בכיתות", "ההדרכה בתחומי הדעת סדורה ועונה על צורכי המורים", "תרבות למידת עמיתים מפותחת ותורמת לשיפור איכות ההוראה", "מתקיימות יוזמות חדשניות בפדגוגיה", "יש ציפיות גבוהות מהישגי התלמידים"],
+        "רווחת ויציבות הצוות": ["מורים זוכים לליווי וחניכה אישית מחזקת ושיטתית", "תהליכי הקליטה והליווי של מורים חדשים מובנים ומותאמים לצרכיהם", "יש מענים לרווחה ולחוסן הרגשי של המורים (ייעוץ/ליווי/תמיכה)", "מתקיימות פעילויות גיבוש המחזקות את הלכידות הצוותית", "יציבות הצוות גבוהה ותלות במורים מחליפים נמוכה", "שביעות הרצון של צוות ההוראה גבוהה"],
+        "מיפוי אקלים": ["ניתוח נתוני האקלים מוביל להקצאת מענים רגשיים-חברתיים מותאמים", "קיימות שגרות סדורות למעקב והערכה של אפקטיביות המענים הרגשיים-חברתיים", "המנגנונים לאיתור ולטיפול בתלמידים בסיכון יעילים ושיטתיים"],
+        "קידום מוגנות ושייכות": ["נהלים וכללים נאכפים באחידות וללא פשרות", "תוכניות לחיזוק תחושת המוגנות של תלמידים וצוות הן מספקות ואפקטיביות", "מתקיימות פעילויות חברתיות המחזקות שייכות וגאוות יחידה", "אירועי האלימות מצומצמים ומטופלים באופן יעיל", "מתקיימת תרבות של הכרה והוקרת הישגים"],
+        "טיפוח יחסי קרבה": ["שיח אישי רגשי-חברתי בין מורים לתלמידים מתקיים באופן סדור ושיטתי", "מתקיימת היכרות וקשר אישי מיטבי בין מורים לתלמידים", "למורים יש כלים וליווי מקצועי לקיום שיח אישי ותמיכה רגשית", "האווירה החברתית בכיתה מיטבית ומקדמת קהילת לומדים מכבדת"],
+        "פיתוח מיומנויות רגשיות-חברתיות": ["תוכנית כישורי חיים מיושמת באופן עקבי ומותאמת לגיל התלמידים", "קיים קשר רציף ושיתופי עם הורים בנושא ההתפתחות הרגשית-חברתית", "מגוון מענים לטיפול בקשיים רגשיים והתנהגותיים הוא רחב וזמין"]
+    };
+
+    const fileInput = document.getElementById('excel-file-input');
+    const mainContent = document.getElementById('main-content');
+    const schoolSelector = document.getElementById('school-selector');
+    const downloadPdfBtn = document.getElementById('download-pdf-btn');
+    const showReportBtn = document.getElementById('show-report-btn');
+
+    fileInput.addEventListener('change', async (event) => {
+        const file = event.target.files[0];
+        if (!file) return;
+        try {
+            const jsonData = await parseFileToJson(file);
+            if (jsonData.length === 0) { alert('הקובץ ריק או שאינו בפורמט הנתמך.'); return; }
+
+            // Deep copy original data
+            originalDataStore = JSON.parse(JSON.stringify(jsonData));
+            schoolDataStore = processData(jsonData);
+
+            populateSchoolSelector(schoolDataStore);
+            renderSummaryTable(schoolDataStore);
+
+            document.getElementById('upload-section').classList.add('hidden');
+            mainContent.classList.remove('hidden');
+        } catch (e) {
+            console.error(e);
+            alert('אירעה שגיאה בקריאת הקובץ. ודא שהכותרות תואמות ושנבחר קובץ תקין.');
+        }
+    });
+
+    showReportBtn.addEventListener('click', () => runSingleSchoolAnalysis());
+
+    async function parseFileToJson(file) {
+        const name = (file.name || '').toLowerCase();
+        const isCsv = name.endsWith('.csv');
+        if (isCsv) {
+            const text = await file.text();
+            const workbook = XLSX.read(text, { type: 'string' });
+            const sheetName = workbook.SheetNames[0];
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
+            return normalizeHeaders(jsonData);
+        } else {
+            const arrayBuffer = await file.arrayBuffer();
+            const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+            const sheetName = workbook.SheetNames[0];
+            const jsonData = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { defval: '' });
+            return normalizeHeaders(jsonData);
+        }
+    }
+
+    function normalizeHeaders(rows) {
+        if (!rows || rows.length === 0) return rows;
+        return rows.map(row => {
+            const normalized = {};
+            Object.keys(row).forEach(k => {
+                const nk = String(k).trim();
+                normalized[nk] = row[k];
+            });
+            return normalized;
+        });
+    }
+
+    function processData(data) {
+        data.forEach(school => {
+            for (const domain in categoryMapping) {
+                const columns = categoryMapping[domain];
+                let sum = 0;
+                let count = 0;
+                columns.forEach(col => {
+                    const raw = school[col];
+                    const val = parseFloat(String(raw).toString().replace(',', '.'));
+                    if (!isNaN(val)) { sum += val; count++; }
+                });
+                school[`avg_${domain}`] = count > 0 ? parseFloat((sum / count).toFixed(2)) : 'N/A';
+            }
+            let grandTotalSum = 0;
+            let grandTotalCount = 0;
+            Object.keys(statementsMap).forEach(col => {
+                const raw = school[col];
+                const val = parseFloat(String(raw).toString().replace(',', '.'));
+                if (!isNaN(val)) { grandTotalSum += val; grandTotalCount++; }
+            });
+            school["ממוצע כולל"] = grandTotalCount > 0 ? parseFloat((grandTotalSum / grandTotalCount).toFixed(2)) : "N/A";
+        });
+        return data;
+    }
+
+    function populateSchoolSelector(data) {
+        schoolSelector.innerHTML = '<option value="">-- בחר בית ספר --</option>';
+        const sorted = [...data].sort((a,b) => String(a['שם בית הספר']||'').localeCompare(String(b['שם בית הספר']||'')));
+        sorted.forEach(school => {
+            const name = school['שם בית הספר'] || '(ללא שם)';
+            const option = document.createElement('option');
+            option.value = name;
+            option.textContent = name;
+            schoolSelector.appendChild(option);
+        });
+    }
+
+    function renderSummaryTable(data) {
+        const wrapper = document.getElementById('summary-table-wrapper');
+        const headers = ['שם בית הספר', 'שם המנהל/ת', 'מספר תלמידים', 'ממוצע כולל', 'רמת סיכון', 'פעולות'];
+        const rowsHtml = data
+            .map(s => ({
+                name: s['שם בית הספר'] || '',
+                manager: s['שם המנהל/ת'] || '',
+                students: s['מספר תלמידים'] || '',
+                avg: s['ממוצע כולל'],
+                risk: getRiskLevel(s['ממוצע כולל'])
+            }))
+            .sort((a,b) => a.name.localeCompare(b.name))
+            .map(r => `
+                <tr class="summary-row" data-school="${escapeHtml(r.name)}">
+                    <td>${escapeHtml(r.name)}</td>
+                    <td>${escapeHtml(String(r.manager))}</td>
+                    <td style="text-align:center">${escapeHtml(String(r.students))}</td>
+                    <td style="text-align:center; font-weight:700">${escapeHtml(String(r.avg))}</td>
+                    <td><span class="tag ${r.risk.class}">${r.risk.text}</span></td>
+                    <td><button class="btn btn-secondary" data-action="open" data-school="${escapeHtml(r.name)}">פתח</button></td>
+                </tr>
+            `).join('');
+
+        wrapper.innerHTML = `
+            <table class="summary-table">
+                <thead>
+                    <tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
+        `;
+
+        // Row click & button click
+        wrapper.querySelectorAll('tr.summary-row').forEach(tr => {
+            tr.addEventListener('click', (e) => {
+                const target = e.target;
+                if (target && target.closest('button')) return; // button has its own handler
+                const schoolName = tr.getAttribute('data-school');
+                schoolSelector.value = schoolName;
+                runSingleSchoolAnalysis();
+                window.scrollTo({ top: document.getElementById('analysis-section').offsetTop - 10, behavior: 'smooth' });
+            });
+        });
+        wrapper.querySelectorAll('button[data-action="open"]').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const schoolName = btn.getAttribute('data-school');
+                schoolSelector.value = schoolName;
+                runSingleSchoolAnalysis();
+                window.scrollTo({ top: document.getElementById('analysis-section').offsetTop - 10, behavior: 'smooth' });
+            });
+        });
+    }
+
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"]/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[s]));
+    }
+
+    function getRiskLevel(score) {
+        const val = parseFloat(score);
+        if (isNaN(val)) return { text: 'ללא נתון', class: '' };
+        if (val < 2.3) return { text: 'בסיכון גבוה', class: 'risk-high' };
+        if (val >= 2.3 && val < 2.8) return { text: 'בתפקוד בינוני', class: 'risk-medium' };
+        return { text: 'בתפקוד תקין', class: 'risk-low' };
+    }
+
+    function getMtssTier(score) {
+        const val = parseFloat(score);
+        if (isNaN(val)) return { text: '', class: '' };
+        if (val <= 2.0) return { text: 'Tier 3', class: 'tier-3' };
+        if (val > 2.0 && val <= 2.5) return { text: 'Tier 2', class: 'tier-2' };
+        return { text: 'Tier 1', class: 'tier-1' };
+    }
+
+    function runSingleSchoolAnalysis() {
+        const selectedSchoolName = schoolSelector.value;
+        if (!selectedSchoolName) return;
+
+        const school = originalDataStore.find(s => (s['שם בית הספר'] || '') === selectedSchoolName);
+        const schoolWithAverages = schoolDataStore.find(s => (s['שם בית הספר'] || '') === selectedSchoolName);
+        if (!school || !schoolWithAverages) return;
+
+        const risk = getRiskLevel(schoolWithAverages['ממוצע כולל']);
+        const strengths = {};
+        const challenges = {};
+
+        for (const statement in school) {
+            const score = parseFloat(String(school[statement]).toString().replace(',', '.'));
+            if (isNaN(score) || !statementsMap[statement]) continue;
+
+            const mapping = statementsMap[statement];
+            const domain = mapping.domain;
+
+            if (score >= 3.5) {
+                if (!strengths[domain]) strengths[domain] = [];
+                strengths[domain].push({ text: mapping.text, score });
+            } else if (score <= 2.5) {
+                if (!challenges[domain]) challenges[domain] = [];
+                challenges[domain].push({ text: mapping.text, score, tier: getMtssTier(score) });
+            }
+        }
+
+        let averagesHTML = Object.keys(categoryMapping).map(domain => {
+            const avg = schoolWithAverages[`avg_${domain}`];
+            return `<tr><th>${domain}</th><td class="score-cell">${avg}</td></tr>`;
+        }).join('');
+
+        let strengthsHTML = Object.keys(strengths).length > 0
+            ? Object.keys(strengths).sort().map(domain => strengths[domain]
+                .map(s => `<li><div class="list-item-content"><span><span class="domain-prefix">${domain}:</span>${s.text}</span><strong>ציון: ${s.score}</strong></div></li>`)
+                .join('')).join('')
+            : '<li>לא זוהו חוזקות בולטות.</li>';
+
+        let challengesHTML = Object.keys(challenges).length > 0
+            ? Object.keys(challenges).sort().map(domain => challenges[domain]
+                .map(c => `<li><div class="list-item-content"><span><span class="domain-prefix">${domain}:</span>${c.text} (ציון: ${c.score})</span><span class="tier-tag ${c.tier.class}">${c.tier.text}</span></div></li>`)
+                .join('')).join('')
+            : '<li>לא זוהו אתגרים משמעותיים.</li>';
+
+        document.getElementById('report-card-container').innerHTML = `
+            <div class="report-card" id="report-card-content">
+                <div class="report-header">
+                    <div class="title"><h3>${school['שם בית הספר'] || '(ללא שם)'}</h3><p>מנהל/ת: ${school['שם המנהל/ת'] || '-'} | ${school['מספר תלמידים'] || '-'} תלמידים</p></div>
+                    <div class="risk-level ${risk.class}">${risk.text}<br><small>(ממוצע כללי: ${schoolWithAverages['ממוצע כולל']})</small></div>
+                </div>
+                <div class="report-section"><h4>📊 סיכום ממוצעים לפי תחומי המיפוי</h4><table class="averages-table">${averagesHTML}</table></div>
+                <div class="report-section"><h4>✅ חוזקות מרכזיות (ציון 3.5 ומעלה)</h4><ul class="report-list">${strengthsHTML}</ul></div>
+                <div class="report-section"><h4>⚠️ אתגרים מרכזיים (ציון 2.5 ומטה)</h4><ul class="report-list">${challengesHTML}</ul></div>
+            </div>`;
+        downloadPdfBtn.classList.remove('hidden');
+    }
+
+    document.getElementById('download-pdf-btn').addEventListener('click', downloadReportAsPDF);
+
+    async function downloadReportAsPDF() {
+        const reportElement = document.getElementById('report-card-content');
+        if (!reportElement) return;
+        const schoolName = schoolSelector.value || 'report';
+
+        const canvas = await html2canvas(reportElement, { scale: 2, useCORS: true, logging: false, backgroundColor: '#ffffff' });
+        const imgData = canvas.toDataURL('image/png');
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 10; // mm
+
+        let targetWidth = pageWidth - margin * 2;
+        let targetHeight = (canvas.height * targetWidth) / canvas.width;
+
+        if (targetHeight > pageHeight - margin * 2) {
+            targetHeight = pageHeight - margin * 2;
+            targetWidth = (canvas.width * targetHeight) / canvas.height;
+        }
+
+        const x = (pageWidth - targetWidth) / 2;
+        const y = margin;
+
+        pdf.addImage(imgData, 'PNG', x, y, targetWidth, targetHeight);
+        pdf.save(`כרטיס_מידע_${schoolName.replace(/\s+/g, '_')}.pdf`);
+    }
+</script>
+
+</body>
+</html>
